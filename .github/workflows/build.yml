@@ -36,6 +36,13 @@ jobs:
           fi
           echo "$HOME/clang/bin" >> "$GITHUB_PATH"
           "$HOME/clang/bin/clang" --version | head -2
+      - name: Patch tree
+        run: |
+          cd kernel
+          echo "" > drivers/input/touchscreen/nvt_touch_spi/Makefile
+          if [ -d drivers/input/touchscreen/nt36xxx ]; then echo "" > drivers/input/touchscreen/nt36xxx/Makefile; fi
+          echo "patched Makefiles:"
+          wc -c drivers/input/touchscreen/nvt_touch_spi/Makefile
       - name: KernelSU setup
         run: |
           cd kernel
@@ -73,7 +80,7 @@ jobs:
           ./scripts/config --file out/.config -d AWINIC_HAPTIC_HV
           ./scripts/config --file out/.config -d LENOVO_SYS_TEMP
           make O=out ARCH=arm64 olddefconfig
-          grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=|^# CONFIG_DEBUG_INFO_BTF" out/.config || true
+          grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=" out/.config || true`n          grep -i "nt36" out/.config || echo "no nt36 in config"
       - name: Build image
         run: |
           cd kernel
@@ -91,5 +98,6 @@ jobs:
           path: |
             kernel/out/arch/arm64/boot/Image
             build.log
+
 
 
