@@ -28,7 +28,7 @@ jobs:
 
       - name: Clone GKI kernel 5.10.209
         run: |
-          git clone --depth 1 --branch android12-5.10.209 https://android.googlesource.com/kernel/common kernel
+          git clone --depth 1 --branch android12-5.10.209_r00 https://android.googlesource.com/kernel/common kernel
           cd kernel
           git log --oneline -1
           cat Makefile | head -5
