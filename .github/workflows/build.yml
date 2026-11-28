@@ -1,0 +1,50 @@
+name: build
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout kernel
+        uses: actions/checkout@v4
+        with:
+          repository: lolipuru/kernel_lenovo_sm8475
+          ref: lineage-22.2
+          path: kernel
+          fetch-depth: 1
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip python3
+      - name: Fetch clang
+        run: |
+          mkdir -p "$HOME/clang"
+          cd "$HOME/clang"
+          curl -fLSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r26/clang-r416183b.tar.gz" | tar zxf -
+          echo "$HOME/clang/bin" >> "$GITHUB_PATH"
+          "$HOME/clang/bin/clang" --version | head -2
+      - name: KernelSU setup
+        run: |
+          cd kernel
+          curl -fLSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s v2.0.0
+          test -d KernelSU && echo KSU tree ok
+      - name: Configure
+        run: |
+          cd kernel
+          cp ../config.txt arch/arm64/configs/y700_defconfig
+          make O=out ARCH=arm64 y700_defconfig
+          ./scripts/config --file out/.config -e KSU
+          make O=out ARCH=arm64 olddefconfig
+          grep -E "^CONFIG_KSU" out/.config || true
+      - name: Build image
+        run: |
+          cd kernel
+          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -60
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-image
+          path: |
+            kernel/out/arch/arm64/boot/Image
+            kernel/out/.config
