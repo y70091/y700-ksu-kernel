@@ -6,6 +6,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 300
     steps:
+      - name: Checkout ci repo
+        uses: actions/checkout@v4
+        with:
+          path: ci
       - name: Checkout kernel
         uses: actions/checkout@v4
         with:
@@ -32,7 +36,7 @@ jobs:
       - name: Configure
         run: |
           cd kernel
-          cp ../config.txt arch/arm64/configs/y700_defconfig
+          cp ../ci/config.txt arch/arm64/configs/y700_defconfig
           make O=out ARCH=arm64 y700_defconfig
           ./scripts/config --file out/.config -e KSU
           make O=out ARCH=arm64 olddefconfig
@@ -40,7 +44,7 @@ jobs:
       - name: Build image
         run: |
           cd kernel
-          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -60
+          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -80
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
