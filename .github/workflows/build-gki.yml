@@ -2,9 +2,6 @@ name: build-gki-ksu
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/build-gki.yml'
 
 jobs:
   build:
@@ -31,7 +28,6 @@ jobs:
           git clone --depth 1 --branch android12-5.10.209_r00 https://android.googlesource.com/kernel/common kernel
           cd kernel
           git log --oneline -1
-          cat Makefile | head -5
 
       - name: Apply KernelSU-Next
         run: |
@@ -45,24 +41,23 @@ jobs:
           cd kernel
           mkdir -p out
           cp ../config.txt out/.config
-          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 olddefconfig
-          scripts/config --file out/.config -e KSU
           scripts/config --file out/.config --set-str UNUSED_KSYMS_WHITELIST ""
           scripts/config --file out/.config --set-str INITRAMFS_SOURCE ""
           scripts/config --file out/.config --set-str SYSTEM_TRUSTED_KEYS ""
           scripts/config --file out/.config --set-str MODULE_SIG_KEY ""
-          scripts/config --file out/.config -d SYSTEM_TRUSTED_KEYRING          scripts/config --file out/.config --set-str LOCALVERSION "-android12-9-gef44381c3e04-ab50"
+          scripts/config --file out/.config -d SYSTEM_TRUSTED_KEYRING
+          scripts/config --file out/.config -e KSU
+          scripts/config --file out/.config --set-str LOCALVERSION "-android12-9-gef44381c3e04-ab50"
           scripts/config --file out/.config -d LOCALVERSION_AUTO
           scripts/config --file out/.config -e LTO_NONE
           scripts/config --file out/.config -d LTO_CLANG_FULL -d LTO_CLANG_THIN -d LTO_CLANG
-          scripts/config --file out/.config -e DEBUG_INFO_NONE
           scripts/config --file out/.config -d DEBUG_INFO -d DEBUG_INFO_DWARF4 -d DEBUG_INFO_REDUCED
           scripts/config --file out/.config -d KASAN -d KCSAN -d KCOV
           scripts/config --file out/.config --set-val FRAME_WARN 0
           scripts/config --file out/.config -d WERROR
           make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 olddefconfig
           echo "=== key configs ==="
-          grep -E "CONFIG_KSU|CONFIG_KPROBES=|CONFIG_LTO|CONFIG_LOCALVERSION|CONFIG_MODVERSIONS|CONFIG_MODULE_SIG" out/.config || true
+          grep -E "CONFIG_KSU|CONFIG_KPROBES=|CONFIG_LTO|CONFIG_LOCALVERSION=|CONFIG_MODVERSIONS|CONFIG_MODULE_SIG|CONFIG_MODULES=" out/.config || true
 
       - name: Build Image
         run: |
