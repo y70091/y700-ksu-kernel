@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 150
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Install deps
         run: |
           sudo apt-get update -qq
