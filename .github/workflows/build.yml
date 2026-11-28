@@ -39,12 +39,18 @@ jobs:
           cp ../ci/config.txt arch/arm64/configs/y700_defconfig
           make O=out ARCH=arm64 y700_defconfig
           ./scripts/config --file out/.config -e KSU
+          ./scripts/config --file out/.config --set-str UNUSED_KSYMS_WHITELIST ""
+          ./scripts/config --file out/.config --set-str INITRAMFS_SOURCE ""
+          ./scripts/config --file out/.config --set-str SYSTEM_TRUSTED_KEYS ""
+          ./scripts/config --file out/.config -d DEBUG_INFO_BTF
+          ./scripts/config --file out/.config -d DEBUG_INFO_BTF_MODULES
           make O=out ARCH=arm64 olddefconfig
-          grep -E "^CONFIG_KSU" out/.config || true
+          grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=|^# CONFIG_DEBUG_INFO_BTF" out/.config || true
       - name: Build image
         run: |
+          set -o pipefail
           cd kernel
-          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -80
+          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -100
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
