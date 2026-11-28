@@ -80,7 +80,8 @@ jobs:
           ./scripts/config --file out/.config -d AWINIC_HAPTIC_HV
           ./scripts/config --file out/.config -d LENOVO_SYS_TEMP
           make O=out ARCH=arm64 olddefconfig
-          grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=" out/.config || true`n          grep -i "nt36" out/.config || echo "no nt36 in config"
+          grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=" out/.config || true
+          grep -i "nt36" out/.config || echo "no nt36 in config"
       - name: Build image
         run: |
           cd kernel
@@ -98,6 +99,7 @@ jobs:
           path: |
             kernel/out/arch/arm64/boot/Image
             build.log
+
 
 
 
