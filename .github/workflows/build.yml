@@ -54,6 +54,20 @@ jobs:
           ./scripts/config --file out/.config -d DEBUG_INFO_BTF_MODULES
           ./scripts/config --file out/.config --set-val FRAME_WARN 0
           ./scripts/config --file out/.config -d WERROR
+          ./scripts/config --file out/.config -e LTO_NONE
+          ./scripts/config --file out/.config -d LTO_CLANG_FULL
+          ./scripts/config --file out/.config -d LTO_CLANG_THIN
+          ./scripts/config --file out/.config -d LTO_CLANG
+          ./scripts/config --file out/.config -d LTO
+          ./scripts/config --file out/.config -e DEBUG_INFO_NONE
+          ./scripts/config --file out/.config -d DEBUG_INFO
+          ./scripts/config --file out/.config -d DEBUG_INFO_DWARF4
+          ./scripts/config --file out/.config -d DEBUG_INFO_REDUCED
+          ./scripts/config --file out/.config -d KASAN
+          ./scripts/config --file out/.config -d KASAN_GENERIC
+          ./scripts/config --file out/.config -d KASAN_INLINE
+          ./scripts/config --file out/.config -d KCSAN
+          ./scripts/config --file out/.config -d KCOV
           make O=out ARCH=arm64 olddefconfig
           grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=|^# CONFIG_DEBUG_INFO_BTF" out/.config || true
       - name: Build image
@@ -73,3 +87,4 @@ jobs:
           path: |
             kernel/out/arch/arm64/boot/Image
             build.log
+
