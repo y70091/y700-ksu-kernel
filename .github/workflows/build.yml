@@ -56,13 +56,18 @@ jobs:
           grep -E "^CONFIG_(KSU|UNUSED_KSYMS|INITRAMFS_SOURCE)=|^# CONFIG_DEBUG_INFO_BTF" out/.config || true
       - name: Build image
         run: |
-          set -o pipefail
           cd kernel
-          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image 2>&1 | tail -100
+          set +e
+          make O=out ARCH=arm64 LLVM=1 -j"$(nproc)" Image > ../build.log 2>&1
+          rc=$?
+          echo "make exit=$rc"
+          tail -40 ../build.log
+          exit $rc
       - name: Upload
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kernel-image
+          name: build-output
           path: |
             kernel/out/arch/arm64/boot/Image
-            kernel/out/.config
+            build.log
