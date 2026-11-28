@@ -23,15 +23,23 @@ jobs:
           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev zip python3
       - name: Fetch clang
         run: |
+          set -e
           mkdir -p "$HOME/clang"
           cd "$HOME/clang"
-          curl -fLSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r26/clang-r416183b.tar.gz" | tar zxf -
+          URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-12.0.0_r26/clang-r416183b.tar.gz"
+          if ! curl -fLSs --retry 8 --retry-delay 10 --retry-all-errors "$URL" | tar zxf - 2>/dev/null; then
+            echo "fallback to llvm 12.0.5 release"
+            rm -rf "$HOME/clang" && mkdir -p "$HOME/clang" && cd "$HOME/clang"
+            curl -fLSs --retry 8 --retry-delay 10 "https://github.com/llvm/llvm-project/releases/download/llvmorg-12.0.5/clang+llvm-12.0.5-x86_64-linux-gnu-ubuntu-16.04.tar.xz" -o llvm.tar.xz
+            tar xf llvm.tar.xz --strip-components=1
+            rm -f llvm.tar.xz
+          fi
           echo "$HOME/clang/bin" >> "$GITHUB_PATH"
           "$HOME/clang/bin/clang" --version | head -2
       - name: KernelSU setup
         run: |
           cd kernel
-          curl -fLSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s v2.0.0
+          curl -fLSs --retry 6 --retry-delay 8 "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s v2.0.0
           test -d KernelSU && echo KSU tree ok
       - name: Configure
         run: |
