@@ -78,7 +78,7 @@ jobs:
           if [ "$rc" = "0" ]; then
             MDIR=$(realpath drivers/kernelsu)
             echo "MDIR=$MDIR"
-            make -C "$PWD" O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$MDIR" src="$MDIR" modules >> ../build.log 2>&1 || true
+            make -C "$PWD" O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$MDIR" KCFLAGS="-I$MDIR -I$MDIR/include" modules >> ../build.log 2>&1 || true
           fi
           echo "--- find ko ---"
           find . -name "kernelsu.ko" | head -5
