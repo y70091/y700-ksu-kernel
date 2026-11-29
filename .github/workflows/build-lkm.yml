@@ -5,61 +5,82 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout GKI kernel
+
+      - name: Install deps
         run: |
-          git clone --depth 1 -b android12-5.10.209_r00 https://android.googlesource.com/kernel/common kernel
-      - name: Fetch clang
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev dwarves gcc-aarch64-linux-gnu zip unzip git curl python3 build-essential
+
+      - name: Fetch clang r450784d
         run: |
-          mkdir -p /opt/clang
-          for i in 1 2 3 4 5 6 7 8; do
-            if curl -fLSs -o /tmp/clang.tgz https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r450784d/archive/refs/heads/lineage-21.0.tar.gz; then break; fi
-            sleep 15
+          mkdir -p $HOME/clang
+          ok=0
+          for i in 1 2 3; do
+            curl -fLSs --retry 3 "https://codeload.github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r450784d/tar.gz/refs/heads/lineage-20.0" -o clang.tgz && ok=1 && break
+            sleep 8
           done
-          tar xf /tmp/clang.tgz -C /opt/clang --strip-components=1
-          /opt/clang/bin/clang --version
+          if [ "$ok" = "1" ]; then
+            mkdir -p clangsrc && tar -xzf clang.tgz -C clangsrc --strip-components=1
+            cp -r clangsrc/* $HOME/clang/ 2>/dev/null || true
+          fi
+          if [ ! -x "$HOME/clang/bin/clang" ]; then
+            for i in 1 2 3; do
+              curl -fLSs --retry 3 "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-13.0.0_r1/clang-r450784d.tar.gz" -o clang.tar.gz && break
+              sleep 10
+            done
+            tar -xzf clang.tar.gz -C $HOME/clang
+          fi
+          $HOME/clang/bin/clang --version
+          echo "$HOME/clang/bin" >> $GITHUB_PATH
+
+      - name: Clone GKI kernel 5.10.209
+        run: |
+          git clone --depth 1 --branch android12-5.10.209_r00 https://android.googlesource.com/kernel/common kernel
+
       - name: Apply KernelSU-Next
         run: |
           cd kernel
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh" | bash -s dev
-          ls -d */ | head -20
-          find . -maxdepth 3 -type d -iname "*kernelsu*" || true
+          curl -fLSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh" -o ksu-setup.sh
+          bash ksu-setup.sh dev
+          ls -la drivers/kernelsu 2>/dev/null || find . -maxdepth 3 -iname "*kernelsu*" -o -maxdepth 3 -iname "*KernelSU*" | head -20
+
       - name: Configure
         run: |
           cd kernel
-          cp ../wild_config.txt out/.config 2>/dev/null || { mkdir -p out && cp ../wild_config.txt out/.config; }
+          mkdir -p out
+          cp ../wild_config.txt out/.config
           scripts/config --file out/.config --set-str UNUSED_KSYMS_WHITELIST ""
           scripts/config --file out/.config -d TRIM_UNUSED_KSYMS
           scripts/config --file out/.config --set-str INITRAMFS_SOURCE ""
           scripts/config --file out/.config -m KSU
-          scripts/config --file out/.config -e MODULES -e MODULE_UNLOAD
+          scripts/config --file out/.config -e MODULES -e MODULE_UNLOAD -e MODVERSIONS
           scripts/config --file out/.config --set-str LOCALVERSION "-android12-Wild"
           scripts/config --file out/.config -d LOCALVERSION_AUTO
           scripts/config --file out/.config -e LTO_CLANG_THIN -d LTO_CLANG_FULL
           scripts/config --file out/.config -d KASAN -d KASAN_HW_TAGS -d KASAN_VMALLOC -d KASAN_GENERIC
           scripts/config --file out/.config --set-val FRAME_WARN 0
           scripts/config --file out/.config -d WERROR
-          scripts/config --file out/.config -d MODULE_SIG -d MODULE_SIG_ALL -u MODULE_SIG_KEY 2>/dev/null || true
           make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 olddefconfig
-          grep -E "CONFIG_KSU|CONFIG_MODULES=|CONFIG_MODVERSIONS|CONFIG_LOCALVERSION=|CONFIG_MODULE_SIG" out/.config || true
+          grep -E "CONFIG_KSU|CONFIG_MODULES=|CONFIG_MODVERSIONS|CONFIG_LOCALVERSION=|CONFIG_MODULE_SIG|CONFIG_LTO" out/.config || true
+
       - name: Build Image and LKM
         run: |
           cd kernel
           set +e
-          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j2 Image > ../build.log 2>&1
+          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j4 Image > ../build.log 2>&1
           rc=$?
           set -e
-          tail -30 ../build.log
+          tail -25 ../build.log
           echo "image_rc=$rc"
-          kdir=$(find . -maxdepth 2 -type d -iname "*kernelsu*" | head -1)
-          echo "kdir=$kdir"
-          if [ -n "$kdir" ]; then
-            make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$kdir" modules >> ../build.log 2>&1 || true
+          if [ "$rc" = "0" ]; then
+            make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M=drivers/kernelsu modules >> ../build.log 2>&1 || true
           fi
-          find out -name "*.ko" | head -20
+          find out -name "kernelsu.ko" -o -name "*.ko" | head -10
           exit $rc
+
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,5 +88,5 @@ jobs:
           name: lkm-out
           path: |
             kernel/out/arch/arm64/boot/Image
-            kernel/out/**/*.ko
+            kernel/out/drivers/kernelsu/*.ko
             build.log
