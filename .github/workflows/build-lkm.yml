@@ -1,0 +1,71 @@
+name: build-lkm
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout GKI kernel
+        run: |
+          git clone --depth 1 -b android12-5.10.209_r00 https://android.googlesource.com/kernel/common kernel
+      - name: Fetch clang
+        run: |
+          mkdir -p /opt/clang
+          for i in 1 2 3 4 5 6 7 8; do
+            if curl -fLSs -o /tmp/clang.tgz https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r450784d/archive/refs/heads/lineage-21.0.tar.gz; then break; fi
+            sleep 15
+          done
+          tar xf /tmp/clang.tgz -C /opt/clang --strip-components=1
+          /opt/clang/bin/clang --version
+      - name: Apply KernelSU-Next
+        run: |
+          cd kernel
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh" | bash -s dev
+          ls -d */ | head -20
+          find . -maxdepth 3 -type d -iname "*kernelsu*" || true
+      - name: Configure
+        run: |
+          cd kernel
+          cp ../wild_config.txt out/.config 2>/dev/null || { mkdir -p out && cp ../wild_config.txt out/.config; }
+          scripts/config --file out/.config --set-str UNUSED_KSYMS_WHITELIST ""
+          scripts/config --file out/.config -d TRIM_UNUSED_KSYMS
+          scripts/config --file out/.config --set-str INITRAMFS_SOURCE ""
+          scripts/config --file out/.config -m KSU
+          scripts/config --file out/.config -e MODULES -e MODULE_UNLOAD
+          scripts/config --file out/.config --set-str LOCALVERSION "-android12-Wild"
+          scripts/config --file out/.config -d LOCALVERSION_AUTO
+          scripts/config --file out/.config -e LTO_CLANG_THIN -d LTO_CLANG_FULL
+          scripts/config --file out/.config -d KASAN -d KASAN_HW_TAGS -d KASAN_VMALLOC -d KASAN_GENERIC
+          scripts/config --file out/.config --set-val FRAME_WARN 0
+          scripts/config --file out/.config -d WERROR
+          scripts/config --file out/.config -d MODULE_SIG -d MODULE_SIG_ALL -u MODULE_SIG_KEY 2>/dev/null || true
+          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 olddefconfig
+          grep -E "CONFIG_KSU|CONFIG_MODULES=|CONFIG_MODVERSIONS|CONFIG_LOCALVERSION=|CONFIG_MODULE_SIG" out/.config || true
+      - name: Build Image and LKM
+        run: |
+          cd kernel
+          set +e
+          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j2 Image > ../build.log 2>&1
+          rc=$?
+          set -e
+          tail -30 ../build.log
+          echo "image_rc=$rc"
+          kdir=$(find . -maxdepth 2 -type d -iname "*kernelsu*" | head -1)
+          echo "kdir=$kdir"
+          if [ -n "$kdir" ]; then
+            make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$kdir" modules >> ../build.log 2>&1 || true
+          fi
+          find out -name "*.ko" | head -20
+          exit $rc
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lkm-out
+          path: |
+            kernel/out/arch/arm64/boot/Image
+            kernel/out/**/*.ko
+            build.log
