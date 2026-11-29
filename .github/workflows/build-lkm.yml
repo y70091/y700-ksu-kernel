@@ -66,26 +66,21 @@ jobs:
           make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 olddefconfig
           grep -E "CONFIG_KSU|CONFIG_MODULES=|CONFIG_MODVERSIONS|CONFIG_LOCALVERSION=|CONFIG_MODULE_SIG|CONFIG_LTO" out/.config || true
 
-      - name: Build Image and LKM
+      - name: Build all (Image + modules)
         run: |
           cd kernel
           set +e
-          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j4 Image > ../build.log 2>&1
+          make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j4 > ../build.log 2>&1
           rc=$?
           set -e
-          tail -25 ../build.log
-          echo "image_rc=$rc"
-          if [ "$rc" = "0" ]; then
-            MDIR=$(realpath drivers/kernelsu)
-            echo "MDIR=$MDIR"
-            make -C "$PWD" O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$MDIR" KCFLAGS="-I$MDIR -I$MDIR/include" modules >> ../build.log 2>&1 || true
-          fi
-          echo "--- find ko ---"
-          find . -name "kernelsu.ko" | head -5
-          cp $(find . -name "kernelsu.ko" | head -1) ../kernelsu.ko 2>/dev/null || true
-          ls -la ../kernelsu.ko 2>/dev/null || echo NO_KO
+          tail -30 ../build.log
+          echo "build_rc=$rc"
+          echo "--- artifacts ---"
+          ls -la out/arch/arm64/boot/Image 2>/dev/null || echo NO_IMAGE
+          find out -name "kernelsu.ko" | head -5
+          K=$(find out -name "kernelsu.ko" | head -1)
+          if [ -n "$K" ]; then cp "$K" ../kernelsu.ko; ls -la ../kernelsu.ko; fi
           exit $rc
-
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
