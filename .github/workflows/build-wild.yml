@@ -14,7 +14,7 @@ jobs:
       - name: Install deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev gcc-aarch64-linux-gnu zip unzip git curl python3 build-essential
+          sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev dwarves gcc-aarch64-linux-gnu zip unzip git curl python3 build-essential
 
       - name: Fetch AOSP clang r450784d
         run: |
