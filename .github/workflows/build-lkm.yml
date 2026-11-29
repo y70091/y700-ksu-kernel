@@ -76,9 +76,14 @@ jobs:
           tail -25 ../build.log
           echo "image_rc=$rc"
           if [ "$rc" = "0" ]; then
-            make O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M=drivers/kernelsu modules >> ../build.log 2>&1 || true
+            MDIR=$(realpath drivers/kernelsu)
+            echo "MDIR=$MDIR"
+            make -C "$PWD" O=out ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 M="$MDIR" src="$MDIR" modules >> ../build.log 2>&1 || true
           fi
-          find out -name "kernelsu.ko" -o -name "*.ko" | head -10
+          echo "--- find ko ---"
+          find . -name "kernelsu.ko" | head -5
+          cp $(find . -name "kernelsu.ko" | head -1) ../kernelsu.ko 2>/dev/null || true
+          ls -la ../kernelsu.ko 2>/dev/null || echo NO_KO
           exit $rc
 
       - name: Upload
@@ -88,5 +93,5 @@ jobs:
           name: lkm-out
           path: |
             kernel/out/arch/arm64/boot/Image
-            kernel/out/drivers/kernelsu/*.ko
+            kernelsu.ko
             build.log
