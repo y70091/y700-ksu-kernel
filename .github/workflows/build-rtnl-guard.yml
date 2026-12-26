@@ -1,0 +1,47 @@
+name: build-rtnl-guard
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: "ghcr.io/ylarod/ddk-min:android12-5.10-20260828@sha256:272ada1e61c525116032246df2a790d1ccec1804b7a9e0b09203c5e650dcb78e"
+      options: --privileged
+    steps:
+      - name: Checkout module
+        uses: actions/checkout@v4
+
+      - name: Show DDK environment
+        run: |
+          set -e
+          echo "KDIR=$KDIR"
+          echo "KERNEL_SRC=$KERNEL_SRC"
+          echo "CLANG_PATH=$CLANG_PATH"
+          clang --version | head -1
+          cat "$KDIR/include/config/kernel.release" 2>/dev/null || true
+          ls -la "$KDIR" | head -20
+
+      - name: Build rtnl_guard.ko
+        run: |
+          set -o pipefail
+          make -k -C "$KDIR" M="$PWD/rtnl_guard" ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 modules -j"$(nproc)" 2>&1 | tee build.log
+          ls -la rtnl_guard
+          file rtnl_guard/rtnl_guard.ko || true
+          (modinfo rtnl_guard/rtnl_guard.ko || true) | head -20
+
+      - name: Upload .ko
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtnl-guard-ko
+          path: |
+            rtnl_guard/rtnl_guard.ko
+            rtnl_guard/rtnl_guard.mod
+            rtnl_guard/rtnl_guard.o
+            build.log
